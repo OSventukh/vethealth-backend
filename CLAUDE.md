@@ -62,6 +62,15 @@ our build stays CommonJS and loads them through `require(esm)` (Node ≥22.12 at
   підтримує TS 7. Обидва пакети мають бінарник `tsc`, і `node_modules/.bin/tsc` дістається
   одному з них довільно — тому скрипти викликають `node node_modules/<pkg>/bin/tsc` явно.
   Збірка (`nest build`) і далі перевіряє типи на TS 6, тож розбіжність компіляторів спливе там.
+- **`types` у tsconfig задано явно** (з 2026-11-29): `tsconfig.json` — `["node", "jest"]`,
+  `tsconfig.build.json` — `["node"]` (продакшн-збірка без глобалів jest). У TS 6+ дефолт `types`
+  — `[]`; раніше `describe`/`it` потрапляли в програму лише випадково, через
+  `/// <reference types="jest" />` у `.d.ts` `@golevelup/ts-jest` 0.6 — у v3 його немає, і
+  type-check давав 864 помилки. Перевіряй type-check **за exit code**, не grep-ом `error TS`:
+  з `--pretty` між `error` і `TS` стоять ANSI-коди, grep показує 0.
+- **lint-staged — `.lintstagedrc.mjs`**, type-check там — **функція** `() => 'npm run type-check'`:
+  рядкову команду lint-staged доповнює іменами staged-файлів, а `tsc --project` з файлами падає
+  (TS5042). Раніше це маскував хвіст `&& echo ` у скрипті `type-check` (файли йшли в `echo`).
 - TypeScript 6 turns **`strict` on by default**; we only opt out of `strictNullChecks` and
   `noImplicitAny` explicitly, so e.g. `catch` variables are `unknown`.
 
@@ -93,7 +102,7 @@ that point (they `ALTER` tables that no migration creates). So `pnpm migration:r
 materialise the schema from entities instead of running migrations:
 ```bash
 docker compose --profile dev up -d                                          # start mysql:8 + mailpit
-pnpm exec env-cmd ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js \
+pnpm exec env-cmd -- ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js \
   schema:sync -d src/database/data-source.ts                                 # create schema from entities
 pnpm seed:run                                                               # roles/statuses + ADMIN_* user
 ```
