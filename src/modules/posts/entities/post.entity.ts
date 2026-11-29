@@ -61,10 +61,19 @@ export class PostEntity {
   @Transform(({ obj }: { obj: PostEntity }) => obj?.status?.name)
   status: PostStatusEntity;
 
-  @ManyToMany(() => CategoryEntity, (category) => category.posts)
+  // Явний NO ACTION: такий FK уже в БД (дефолт TypeORM 0.3 для інверсної
+  // сторони). TypeORM 1.x за замовчуванням ставить CASCADE — без цього
+  // migration:generate хотів би перестворити FK junction-таблиці.
+  @ManyToMany(() => CategoryEntity, (category) => category.posts, {
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  })
   categories: CategoryEntity[];
 
-  @ManyToMany(() => TopicEntity, (topic) => topic.posts)
+  @ManyToMany(() => TopicEntity, (topic) => topic.posts, {
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  })
   topics: TopicEntity[];
 
   @ManyToOne(() => UserEntity, (user) => user.posts)

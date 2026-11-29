@@ -13,6 +13,10 @@ export const AppDataSource = new DataSource({
   database: process.env.DATABASE_NAME,
   synchronize: process.env.DATABASE_SYNCHRONIZE === 'true',
   dropSchema: false,
+  // TypeORM 1.x за замовчуванням кидає помилку на null/undefined у where.
+  // Код спирається на поведінку 0.3 (undefined-фільтр = «без фільтра»,
+  // напр. `where: { slug, status: { name: status } }`), тож зберігаємо її.
+  invalidWhereValuesBehavior: { null: 'ignore', undefined: 'ignore' },
   keepConnectionAlive: true,
   logging: process.env.NODE_ENV !== 'production',
   entities: [`${__dirname}/../**/*.entity{.ts,.js}`],

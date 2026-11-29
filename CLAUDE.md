@@ -19,8 +19,8 @@ pnpm start:dev                       # NestJS watch mode → http://localhost:50
 pnpm seed:run                        # seed roles/statuses + admin user from ADMIN_* env
 pnpm test                            # jest unit tests (*.spec.ts colocated with source)
 pnpm test -- files.service           # single unit test file by name pattern
-pnpm test:e2e                        # e2e (test/*.e2e-spec.ts, --maxWorkers=1, uses sqlite3)
-pnpm type-check                      # tsc --noEmit
+pnpm test:e2e                        # e2e (test/*.e2e-spec.ts, --maxWorkers=1, better-sqlite3) — зламані, див. TypeORM 1.x
+pnpm type-check                      # TypeScript 7 (native) --noEmit; type-check:ts6 — те саме на TS 6
 pnpm lint                            # oxlint --fix   (ESLint/Prettier/Biome removed)
 pnpm format                          # oxfmt          (Prettier-compatible; 0.x beta — pin version)
 ```
@@ -52,6 +52,25 @@ our build stays CommonJS and loads them through `require(esm)` (Node ≥22.12 at
   при `outDir` (TS5011). На `tsc`/`nest build`/jest секція не впливає. Нативний TS у Node
   (type stripping) чи `tsx` ts-node **не замінять**: декоратори + `emitDecoratorMetadata`
   (TypeORM виводить типи колонок) + аліаси `@/`; альтернатива лише SWC.
+- **Два компілятори (з 2026-11-29).** `typescript` лишається **6.0.3** — його JS API
+  (`require('typescript')`) потрібен `nest build` (`@nestjs/cli` пінить `~6.0.2`), ts-jest
+  (`<7`), ts-node (міграції/сіди) і `@nestjs/swagger` (`^6`). У TS 7 (нативний Go-компілятор)
+  класичного JS API немає — `require('typescript')` віддає лише версію, є тільки `unstable/*`.
+  Тому TS 7 стоїть **під псевдонімом** `typescript-7` (`npm:typescript@^7`) і використовується
+  лише в `pnpm type-check` (і через нього в lint-staged): ~1 с замість ~3 с, перевірено — ті самі
+  231 файл і ті самі помилки. **Не піднімати `typescript` до 7**, поки весь тулінг вище не
+  підтримує TS 7. Обидва пакети мають бінарник `tsc`, і `node_modules/.bin/tsc` дістається
+  одному з них довільно — тому скрипти викликають `node node_modules/<pkg>/bin/tsc` явно.
+  Збірка (`nest build`) і далі перевіряє типи на TS 6, тож розбіжність компіляторів спливе там.
+- **`types` у tsconfig задано явно** (з 2026-11-29): `tsconfig.json` — `["node", "jest"]`,
+  `tsconfig.build.json` — `["node"]` (продакшн-збірка без глобалів jest). У TS 6+ дефолт `types`
+  — `[]`; раніше `describe`/`it` потрапляли в програму лише випадково, через
+  `/// <reference types="jest" />` у `.d.ts` `@golevelup/ts-jest` 0.6 — у v3 його немає, і
+  type-check давав 864 помилки. Перевіряй type-check **за exit code**, не grep-ом `error TS`:
+  з `--pretty` між `error` і `TS` стоять ANSI-коди, grep показує 0.
+- **lint-staged — `.lintstagedrc.mjs`**, type-check там — **функція** `() => 'npm run type-check'`:
+  рядкову команду lint-staged доповнює іменами staged-файлів, а `tsc --project` з файлами падає
+  (TS5042). Раніше це маскував хвіст `&& echo ` у скрипті `type-check` (файли йшли в `echo`).
 - TypeScript 6 turns **`strict` on by default**; we only opt out of `strictNullChecks` and
   `noImplicitAny` explicitly, so e.g. `catch` variables are `unknown`.
 
@@ -83,13 +102,47 @@ that point (they `ALTER` tables that no migration creates). So `pnpm migration:r
 materialise the schema from entities instead of running migrations:
 ```bash
 docker compose --profile dev up -d                                          # start mysql:8 + mailpit
-pnpm exec env-cmd ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js \
+pnpm exec env-cmd -- ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js \
   schema:sync -d src/database/data-source.ts                                 # create schema from entities
 pnpm seed:run                                                               # roles/statuses + ADMIN_* user
 ```
 This does **not** populate the `migrations` table, so don't run `migration:run` on a
 schema:sync'd dev DB. The alternative (for a prod-identical dev) is to import a `mysqldump` of prod
 (including its `migrations` table).
+
+## TypeORM 1.x (з 2026-11-29)
+
+Оновлено з 0.3.31 на **1.1.3** за офіційним upgrade guide. Що свідомо зроблено і чого не чіпати:
+- **`invalidWhereValuesBehavior: { null: 'ignore', undefined: 'ignore' }`** в обох DataSource
+  (`typeorm-config.service.ts` і CLI-шний `data-source.ts`). У 1.x дефолт — `throw`, а сервіси
+  повсюди будують `where` з опційних полів query-DTO (`where: { slug, status: { name: status } }`,
+  `title && Like(...)`) і розраховують, що `undefined` = «без фільтра». Прибрати опцію можна лише
+  після того, як усі такі місця перейдуть на явні умовні спреди. Зворотний бік старої поведінки:
+  `findOneBy({ id: undefined })` повертає **перший рядок**, а не `null` — у новому коді не
+  передавати в `where` значення, які можуть бути `undefined`.
+- **Явні `onDelete/onUpdate: 'NO ACTION'` на інверсних ManyToMany** (`post.categories`,
+  `post.topics`, `user.topics`). Для FK інверсної колонки junction-таблиці 0.3 брав дію з
+  інверсної relation (не задана → `NO ACTION`, так і є в БД), а 1.x за відсутності ставить
+  `CASCADE`. Без цих опцій `migration:generate` пропонує перестворити 3 FK у
+  `category_post_relation`/`topic_post_relation`/`topic_user_relation`. З ними на 1.x
+  `migration:generate` = «No changes» (на 0.3 був ще фантомний диф `topic_category_relation`:
+  її `@JoinTable` оголошено з обох боків — у `CategoryEntity` і `TopicEntity`; 1.x його не бачить).
+  Нова ManyToMany з інверсною стороною → свідомо обирай `onDelete` на інверсній relation.
+- Імена FK/індексів не змінились (нове SHA1 без `encodeURIComponent` не впливає на ASCII-імена).
+- `relations`/`select` — **лише об'єктний синтаксис** (`{ x: true }`); рядкові масиви
+  (`relations: ['x']`) з 1.x прибрані — три такі місця переписано.
+- `nullable: false` на ManyToOne тепер дає **INNER JOIN** (у нас лише `PostRevision.post`, FK з
+  `ON DELETE CASCADE`, сиріт бути не може).
+- Перевірено: 34 GET-ендпоінти (публічні + адмінські) дають побайтово однакові відповіді на
+  0.3.31 і 1.1.3 на dev-БД; docker-образ збирається і на старті проганяє `migration:run:prod`.
+- **SQLite-драйвер для e2e — `better-sqlite3` `^12`** (`sqlite3` 1.x не підтримує; peer у
+  TypeORM — `^12.0.0`). **Не піднімати до 13**: у 13.x немає `prebuild-install`, лише
+  `node-gyp rebuild`, а в `node:22-slim` немає `make`/`g++` — Docker-збірка в Coolify впаде
+  (devDependencies ставляться в builder-стейджі). `DATABASE_TYPE=better-sqlite3` у `.env.test`.
+- **e2e зараз не проходять і до оновлення не проходили**: `.env.test` немає в репо, а
+  `PageEntity.content` має MySQL-тип `mediumtext`, якого не підтримує жоден SQLite-драйвер
+  (з міграції `PagesBuilderContent`, 2026-07). Реанімація e2e — окрема задача (напр. MySQL у
+  контейнері замість SQLite).
 
 ## Auth/authz hardening (in progress, 2026-06/07)
 

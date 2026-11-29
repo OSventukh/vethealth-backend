@@ -2,9 +2,21 @@ allowBuilds:
   # postinstall шле телеметрію завантажень (приходить через swagger-ui-dist)
   '@scarf/scarf': false
   # нативний драйвер для e2e (test/utils/test-module.ts читає .env.test)
-  sqlite3: true
+  better-sqlite3: true
   # мають готові бінарники в optional-залежностях — install-скрипти не потрібні
   # (так само ігнорувалися й до переходу на allowBuilds)
   '@parcel/watcher': false
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - nodemailer@10.6.1
+
+# Security pins for transitive deps whose parents haven't released a fix yet.
+overrides:
+  'brace-expansion@<1.1.22': 1.1.22
+  # @nestjs/cli 12.0.15 → fork-ts-checker → cosmiconfig 8 (GHSA-52cp-r559-cp3m та ін.)
+  'js-yaml@>=4 <4.3.2': ^4.3.2
+  # webpack (@nestjs/cli) і babel (jest) — GHSA-c83g-rgw3-j3cx, GHSA-73wf-gq98-2v4g
+  'browserslist@<4.28.7': ^4.28.7
+  'baseline-browser-mapping@<2.11.0': ^2.11.0

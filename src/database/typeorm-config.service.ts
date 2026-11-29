@@ -20,6 +20,10 @@ export class TypeOrmConfigService implements TypeOrmOptionsFactory {
         infer: true,
       }),
       dropSchema: false,
+      // TypeORM 1.x за замовчуванням кидає помилку на null/undefined у where.
+      // Код спирається на поведінку 0.3 (undefined-фільтр = «без фільтра»,
+      // напр. `where: { slug, status: { name: status } }`), тож зберігаємо її.
+      invalidWhereValuesBehavior: { null: 'ignore', undefined: 'ignore' },
       keepConnectionAlive:
         this.configService.get('app.nodeEnv', { infer: true }) !== 'test',
       logging:
