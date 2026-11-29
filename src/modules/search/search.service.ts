@@ -38,7 +38,7 @@ export class SearchService {
         { content: Like(pattern), status: { name: 'Published' } },
       ],
       order: { createdAt: 'DESC' },
-      relations: ['topics'],
+      relations: { topics: true },
     });
 
     // SQL-`Like` по content влучає і в службові поля Lexical-JSON, тож

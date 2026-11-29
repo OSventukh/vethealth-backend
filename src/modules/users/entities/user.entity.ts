@@ -73,7 +73,13 @@ export class UserEntity {
   })
   status: UserStatusEntity;
 
-  @ManyToMany(() => TopicEntity, (topic) => topic.users)
+  // Явний NO ACTION: такий FK уже в БД (дефолт TypeORM 0.3 для інверсної
+  // сторони). TypeORM 1.x за замовчуванням ставить CASCADE — без цього
+  // migration:generate хотів би перестворити FK junction-таблиці.
+  @ManyToMany(() => TopicEntity, (topic) => topic.users, {
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  })
   topics: TopicEntity[];
 
   @BeforeInsert()
