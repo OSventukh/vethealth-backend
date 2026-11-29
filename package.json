@@ -27,7 +27,8 @@
     "migrate:r2:prod": "node scripts/migrate-uploads-to-r2-node.js",
     "build": "nest build",
     "format": "oxfmt src test",
-    "type-check": "tsc --project tsconfig.json --pretty --noEmit && echo ",
+    "type-check": "node node_modules/typescript-7/bin/tsc --project tsconfig.json --pretty --noEmit",
+    "type-check:ts6": "node node_modules/typescript/bin/tsc --project tsconfig.json --pretty --noEmit",
     "lint-staged": "lint-staged",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -103,7 +104,8 @@
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-7": "npm:typescript@^7.0.2"
   },
   "jest": {
     "moduleFileExtensions": [

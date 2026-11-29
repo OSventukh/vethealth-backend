@@ -20,7 +20,7 @@ pnpm seed:run                        # seed roles/statuses + admin user from ADM
 pnpm test                            # jest unit tests (*.spec.ts colocated with source)
 pnpm test -- files.service           # single unit test file by name pattern
 pnpm test:e2e                        # e2e (test/*.e2e-spec.ts, --maxWorkers=1, better-sqlite3) — зламані, див. TypeORM 1.x
-pnpm type-check                      # tsc --noEmit
+pnpm type-check                      # TypeScript 7 (native) --noEmit; type-check:ts6 — те саме на TS 6
 pnpm lint                            # oxlint --fix   (ESLint/Prettier/Biome removed)
 pnpm format                          # oxfmt          (Prettier-compatible; 0.x beta — pin version)
 ```
@@ -52,6 +52,16 @@ our build stays CommonJS and loads them through `require(esm)` (Node ≥22.12 at
   при `outDir` (TS5011). На `tsc`/`nest build`/jest секція не впливає. Нативний TS у Node
   (type stripping) чи `tsx` ts-node **не замінять**: декоратори + `emitDecoratorMetadata`
   (TypeORM виводить типи колонок) + аліаси `@/`; альтернатива лише SWC.
+- **Два компілятори (з 2026-11-29).** `typescript` лишається **6.0.3** — його JS API
+  (`require('typescript')`) потрібен `nest build` (`@nestjs/cli` пінить `~6.0.2`), ts-jest
+  (`<7`), ts-node (міграції/сіди) і `@nestjs/swagger` (`^6`). У TS 7 (нативний Go-компілятор)
+  класичного JS API немає — `require('typescript')` віддає лише версію, є тільки `unstable/*`.
+  Тому TS 7 стоїть **під псевдонімом** `typescript-7` (`npm:typescript@^7`) і використовується
+  лише в `pnpm type-check` (і через нього в lint-staged): ~1 с замість ~3 с, перевірено — ті самі
+  231 файл і ті самі помилки. **Не піднімати `typescript` до 7**, поки весь тулінг вище не
+  підтримує TS 7. Обидва пакети мають бінарник `tsc`, і `node_modules/.bin/tsc` дістається
+  одному з них довільно — тому скрипти викликають `node node_modules/<pkg>/bin/tsc` явно.
+  Збірка (`nest build`) і далі перевіряє типи на TS 6, тож розбіжність компіляторів спливе там.
 - TypeScript 6 turns **`strict` on by default**; we only opt out of `strictNullChecks` and
   `noImplicitAny` explicitly, so e.g. `catch` variables are `unknown`.
 
