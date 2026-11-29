@@ -33,7 +33,7 @@ export class ChildrenInterceptor implements NestInterceptor {
       topics.map(async (topic) => {
         const entity = await this.topicRepository.findOne({
           where: { id: topic.id, parent: Not(IsNull()) },
-          relations: ['parent'],
+          relations: { parent: true },
         });
         return entity?.parent ? { id: entity.parent.id } : null;
       }),
@@ -43,7 +43,7 @@ export class ChildrenInterceptor implements NestInterceptor {
       categories.map(async (category) => {
         const entity = await this.categoryRepository.findOne({
           where: { id: category.id, parent: Not(IsNull()) },
-          relations: ['parent'],
+          relations: { parent: true },
         });
         return entity?.parent ? { id: entity.parent.id } : null;
       }),

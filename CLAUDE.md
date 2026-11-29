@@ -19,7 +19,7 @@ pnpm start:dev                       # NestJS watch mode → http://localhost:50
 pnpm seed:run                        # seed roles/statuses + admin user from ADMIN_* env
 pnpm test                            # jest unit tests (*.spec.ts colocated with source)
 pnpm test -- files.service           # single unit test file by name pattern
-pnpm test:e2e                        # e2e (test/*.e2e-spec.ts, --maxWorkers=1, uses sqlite3)
+pnpm test:e2e                        # e2e (test/*.e2e-spec.ts, --maxWorkers=1, better-sqlite3) — зламані, див. TypeORM 1.x
 pnpm type-check                      # tsc --noEmit
 pnpm lint                            # oxlint --fix   (ESLint/Prettier/Biome removed)
 pnpm format                          # oxfmt          (Prettier-compatible; 0.x beta — pin version)
@@ -90,6 +90,40 @@ pnpm seed:run                                                               # ro
 This does **not** populate the `migrations` table, so don't run `migration:run` on a
 schema:sync'd dev DB. The alternative (for a prod-identical dev) is to import a `mysqldump` of prod
 (including its `migrations` table).
+
+## TypeORM 1.x (з 2026-11-29)
+
+Оновлено з 0.3.31 на **1.1.3** за офіційним upgrade guide. Що свідомо зроблено і чого не чіпати:
+- **`invalidWhereValuesBehavior: { null: 'ignore', undefined: 'ignore' }`** в обох DataSource
+  (`typeorm-config.service.ts` і CLI-шний `data-source.ts`). У 1.x дефолт — `throw`, а сервіси
+  повсюди будують `where` з опційних полів query-DTO (`where: { slug, status: { name: status } }`,
+  `title && Like(...)`) і розраховують, що `undefined` = «без фільтра». Прибрати опцію можна лише
+  після того, як усі такі місця перейдуть на явні умовні спреди. Зворотний бік старої поведінки:
+  `findOneBy({ id: undefined })` повертає **перший рядок**, а не `null` — у новому коді не
+  передавати в `where` значення, які можуть бути `undefined`.
+- **Явні `onDelete/onUpdate: 'NO ACTION'` на інверсних ManyToMany** (`post.categories`,
+  `post.topics`, `user.topics`). Для FK інверсної колонки junction-таблиці 0.3 брав дію з
+  інверсної relation (не задана → `NO ACTION`, так і є в БД), а 1.x за відсутності ставить
+  `CASCADE`. Без цих опцій `migration:generate` пропонує перестворити 3 FK у
+  `category_post_relation`/`topic_post_relation`/`topic_user_relation`. З ними на 1.x
+  `migration:generate` = «No changes» (на 0.3 був ще фантомний диф `topic_category_relation`:
+  її `@JoinTable` оголошено з обох боків — у `CategoryEntity` і `TopicEntity`; 1.x його не бачить).
+  Нова ManyToMany з інверсною стороною → свідомо обирай `onDelete` на інверсній relation.
+- Імена FK/індексів не змінились (нове SHA1 без `encodeURIComponent` не впливає на ASCII-імена).
+- `relations`/`select` — **лише об'єктний синтаксис** (`{ x: true }`); рядкові масиви
+  (`relations: ['x']`) з 1.x прибрані — три такі місця переписано.
+- `nullable: false` на ManyToOne тепер дає **INNER JOIN** (у нас лише `PostRevision.post`, FK з
+  `ON DELETE CASCADE`, сиріт бути не може).
+- Перевірено: 34 GET-ендпоінти (публічні + адмінські) дають побайтово однакові відповіді на
+  0.3.31 і 1.1.3 на dev-БД; docker-образ збирається і на старті проганяє `migration:run:prod`.
+- **SQLite-драйвер для e2e — `better-sqlite3` `^12`** (`sqlite3` 1.x не підтримує; peer у
+  TypeORM — `^12.0.0`). **Не піднімати до 13**: у 13.x немає `prebuild-install`, лише
+  `node-gyp rebuild`, а в `node:22-slim` немає `make`/`g++` — Docker-збірка в Coolify впаде
+  (devDependencies ставляться в builder-стейджі). `DATABASE_TYPE=better-sqlite3` у `.env.test`.
+- **e2e зараз не проходять і до оновлення не проходили**: `.env.test` немає в репо, а
+  `PageEntity.content` має MySQL-тип `mediumtext`, якого не підтримує жоден SQLite-драйвер
+  (з міграції `PagesBuilderContent`, 2026-07). Реанімація e2e — окрема задача (напр. MySQL у
+  контейнері замість SQLite).
 
 ## Auth/authz hardening (in progress, 2026-06/07)
 
