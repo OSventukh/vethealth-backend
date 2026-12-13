@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsRelations, Repository, Like, Not } from 'typeorm';
+import { FindOptionsRelations, Repository, Like, Not, In } from 'typeorm';
 import { RoleEnum } from '@/roles/roles.enum';
 import type { JwtPayloadType } from '@/modules/auth/strategies/types/jwt-payload.type';
 import { PostEntity } from './entities/post.entity';
@@ -22,12 +22,15 @@ import {
   PostRevisionReason,
 } from './entities/post-revision.entity';
 import { PostRevisionsService } from './post-revisions.service';
+import { CategoryEntity } from '@/modules/categories/entities/category.entity';
 
 @Injectable()
 export class PostsService {
   constructor(
     @InjectRepository(PostEntity)
     private postsRepository: Repository<PostEntity>,
+    @InjectRepository(CategoryEntity)
+    private categoriesRepository: Repository<CategoryEntity>,
     private postRevisionsService: PostRevisionsService,
   ) {}
 
@@ -95,7 +98,9 @@ export class PostsService {
       title: title && Like(`%${title}%`),
       author: { firstname: author },
       topics: { slug: topic },
-      categories: { slug: category },
+      categories: {
+        slug: category && In(await this.withChildSlugs(category)),
+      },
     };
 
     const isAdmin =
@@ -135,6 +140,14 @@ export class PostsService {
       currentPage: page,
       totalPages: Math.ceil(count / size),
     };
+  }
+
+  private async withChildSlugs(slug: string): Promise<string[]> {
+    const children = await this.categoriesRepository.find({
+      where: { parent: { slug } },
+      select: { slug: true },
+    });
+    return [slug, ...children.map((child) => child.slug)];
   }
 
   async update(
