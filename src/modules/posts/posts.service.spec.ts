@@ -6,7 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { PostsService } from './posts.service';
 import { PostEntity } from './entities/post.entity';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { createMock } from '@golevelup/ts-jest';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -19,6 +19,7 @@ import { postOrder } from './utils/post-order';
 import { PostRevisionsService } from './post-revisions.service';
 import { PostRevisionEntity } from './entities/post-revision.entity';
 import { FileEntity } from '@/modules/files/entities/file.entity';
+import { CategoryEntity } from '@/modules/categories/entities/category.entity';
 
 const adminUser = {
   id: 'author-id',
@@ -34,6 +35,7 @@ const existingPost = {
 describe('PostsService', () => {
   let postsService: PostsService;
   let postsRepository: Repository<PostEntity>;
+  let categoriesRepository: Repository<CategoryEntity>;
   let revisionsService: jest.Mocked<PostRevisionsService>;
   // Менеджер транзакції: колбек виконується одразу на цьому моку.
   const manager = {
@@ -54,6 +56,10 @@ describe('PostsService', () => {
           useValue: createMock<Repository<PostEntity>>(),
         },
         {
+          provide: getRepositoryToken(CategoryEntity),
+          useValue: createMock<Repository<CategoryEntity>>(),
+        },
+        {
           provide: PostRevisionsService,
           useValue: createMock<PostRevisionsService>(),
         },
@@ -63,6 +69,7 @@ describe('PostsService', () => {
     postsService = module.get<PostsService>(PostsService);
     postsRepository = module.get<Repository<PostEntity>>(POST_REPOSITORY_TOKEN);
     revisionsService = module.get(PostRevisionsService);
+    categoriesRepository = module.get(getRepositoryToken(CategoryEntity));
     Object.defineProperty(postsRepository, 'manager', {
       value: { transaction: jest.fn((cb) => cb(manager)) },
     });
@@ -160,6 +167,34 @@ describe('PostsService', () => {
       order: postOrder(orderBy, sort),
       relations: include,
     });
+  });
+
+  it('should match posts of the category and its direct children', async () => {
+    jest
+      .spyOn(categoriesRepository, 'find')
+      .mockResolvedValue([{ slug: 'nutrition' }] as CategoryEntity[]);
+    jest.spyOn(postsRepository, 'findAndCount').mockResolvedValue([[], 0]);
+    const queryDto = Object.assign(new PostQueryDto(), { category: 'care' });
+
+    await postsService.findManyWithPagination(queryDto);
+
+    expect(categoriesRepository.find).toHaveBeenCalledWith({
+      where: { parent: { slug: 'care' } },
+      select: { slug: true },
+    });
+    expect(postsRepository.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          categories: { slug: In(['care', 'nutrition']) },
+        }),
+      }),
+    );
+  });
+
+  it('should not look up categories when no category filter is given', async () => {
+    jest.spyOn(postsRepository, 'findAndCount').mockResolvedValue([[], 0]);
+    await postsService.findManyWithPagination(new PostQueryDto());
+    expect(categoriesRepository.find).not.toHaveBeenCalled();
   });
 
   it('should authorize, snapshot a baseline, save and record an "update" revision', async () => {
