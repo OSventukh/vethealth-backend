@@ -24,6 +24,20 @@ import {
 import { PostRevisionsService } from './post-revisions.service';
 import { CategoryEntity } from '@/modules/categories/entities/category.entity';
 
+const isAdminUser = (user?: JwtPayloadType) =>
+  user?.role?.id === RoleEnum.SuperAdmin || user?.role?.id === RoleEnum.Admin;
+
+function assertCanSetReview(
+  dto: Pick<UpdatePostDto, 'reviewedBy' | 'reviewedAt'>,
+  isAdmin: boolean,
+) {
+  const setsReview =
+    dto.reviewedBy !== undefined || dto.reviewedAt !== undefined;
+  if (setsReview && !isAdmin) {
+    throw new ForbiddenException();
+  }
+}
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -38,6 +52,7 @@ export class PostsService {
     createPostDto: CreatePostDto,
     user?: JwtPayloadType,
   ): Promise<PostEntity> {
+    assertCanSetReview(createPostDto, isAdminUser(user));
     return this.postsRepository.manager.transaction(async (manager) => {
       const post = await manager.save(
         PostEntity,
@@ -66,9 +81,7 @@ export class PostsService {
       throw new NotFoundException();
     }
     const isPublished = post.status.name === 'Published';
-    const isAdmin =
-      user?.role?.id === RoleEnum.SuperAdmin ||
-      user?.role?.id === RoleEnum.Admin;
+    const isAdmin = isAdminUser(user);
     const isOwner = !!user && user.id === post.author?.id;
 
     if (!isPublished && !isAdmin && !isOwner) {
@@ -103,9 +116,7 @@ export class PostsService {
       },
     };
 
-    const isAdmin =
-      user?.role?.id === RoleEnum.SuperAdmin ||
-      user?.role?.id === RoleEnum.Admin;
+    const isAdmin = isAdminUser(user);
 
     let where: FindOptionsWhere<PostEntity> | FindOptionsWhere<PostEntity>[] =
       {};
@@ -155,9 +166,7 @@ export class PostsService {
     user?: JwtPayloadType,
   ): Promise<PostEntity> {
     const post = await this.assertCanMutate(payload.id, user);
-    const isAdmin =
-      user?.role?.id === RoleEnum.SuperAdmin ||
-      user?.role?.id === RoleEnum.Admin;
+    const isAdmin = isAdminUser(user);
 
     const wantsToPublish =
       Number(payload.status?.id) === Number(PostStatusEnum.Published);
@@ -165,6 +174,7 @@ export class PostsService {
     if (wantsToPublish && !alreadyPublished && !isAdmin) {
       throw new ForbiddenException();
     }
+    assertCanSetReview(payload, isAdmin);
     return this.postsRepository.manager.transaction(async (manager) => {
       await this.postRevisionsService.ensureBaseline(manager, post.id);
       const saved = await manager.save(
@@ -297,9 +307,7 @@ export class PostsService {
       throw new NotFoundException();
     }
 
-    const isAdmin =
-      user?.role?.id === RoleEnum.SuperAdmin ||
-      user?.role?.id === RoleEnum.Admin;
+    const isAdmin = isAdminUser(user);
     const isOwner = !!user && user.id === post.author?.id;
 
     if (!isAdmin && !isOwner) {

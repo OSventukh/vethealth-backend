@@ -21,6 +21,7 @@ import { PostStatusEntity } from '@/statuses/entities/post-status.entity';
 import { FileEntity } from '@/modules/files/entities/file.entity';
 import { stringToSlugTransform } from '@/utils/transformers/slug-transform';
 import { RoleEnum } from '@/roles/roles.enum';
+import { ContributorEntity } from '@/modules/contributors/entities/contributor.entity';
 import { MetadataEntity } from '@/modules/metadata/entities/metadata.entity';
 
 @Entity({ name: 'posts' })
@@ -80,6 +81,20 @@ export class PostEntity {
   @Transform(({ obj }: { obj: PostEntity }) => obj?.author?.firstname)
   @JoinColumn({ name: 'userId' })
   author: UserEntity;
+
+  // Public byline; `author` is the account that owns the post.
+  @ManyToOne(() => ContributorEntity, { eager: true, nullable: true })
+  writtenBy?: ContributorEntity | null;
+
+  @ManyToOne(() => ContributorEntity, { eager: true, nullable: true })
+  reviewedBy?: ContributorEntity | null;
+
+  @Column({ type: 'date', nullable: true })
+  reviewedAt?: string | null;
+
+  // Set by editors: `updatedAt` also moves on SEO, status and bulk edits.
+  @Column({ type: 'date', nullable: true })
+  contentUpdatedAt?: string | null;
 
   @ManyToOne(() => MetadataEntity, {
     cascade: true,

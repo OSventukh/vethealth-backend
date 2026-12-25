@@ -233,6 +233,35 @@ describe('PostsService', () => {
     expect(manager.save).not.toHaveBeenCalled();
   });
 
+  describe('review byline', () => {
+    const writer = {
+      id: 'author-id',
+      role: { id: '4' },
+    } as unknown as JwtPayloadType;
+
+    it('should not let a non-admin owner credit a reviewer', async () => {
+      jest.spyOn(postsRepository, 'findOne').mockResolvedValue(existingPost);
+      await expect(
+        postsService.update(
+          { id: '1', reviewedBy: { id: 'c1' } } as UpdatePostDto,
+          writer,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('should let a non-admin owner set the author and the update date', async () => {
+      jest.spyOn(postsRepository, 'findOne').mockResolvedValue(existingPost);
+      const payload = {
+        id: '1',
+        writtenBy: { id: 'c1' },
+        contentUpdatedAt: '2026-12-25',
+      } as UpdatePostDto;
+      await postsService.update(payload, writer);
+      expect(manager.save).toHaveBeenCalledWith(PostEntity, payload);
+    });
+  });
+
   describe('revisions', () => {
     const revision = {
       id: 'rev-1',

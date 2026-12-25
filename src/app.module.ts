@@ -34,6 +34,7 @@ import { MetadataModule } from './modules/metadata/metadata.module';
 import { AiModule } from './modules/ai/ai.module';
 import { SeoModule } from './modules/seo/seo.module';
 import { MediaModule } from './modules/media/media.module';
+import { ContributorsModule } from './modules/contributors/contributors.module';
 import { AppThrottlerGuard } from './utils/guards/app-throttler.guard';
 
 @Module({
@@ -102,6 +103,7 @@ import { AppThrottlerGuard } from './utils/guards/app-throttler.guard';
     AiModule,
     SeoModule,
     MediaModule,
+    ContributorsModule,
   ],
   controllers: [],
   providers: [
