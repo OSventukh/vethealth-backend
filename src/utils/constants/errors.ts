@@ -9,6 +9,8 @@ export const ERROR_MESSAGE = {
   CATEGORY_IS_NOT_VALID: 'categoryIsNotValid',
   PARENT_IS_NOT_VALID: 'parentIsNotValid',
   CHILD_IS_NOT_VALID: 'childIsNotValid',
+  CONTRIBUTOR_IS_NOT_VALID: 'contributorIsNotValid',
+  CONTRIBUTOR_IN_USE: 'contributorInUse',
   STATUS_IS_NOT_VALID: 'statusIsNotValid',
   FEATURED_IMAGE_NOT_VALID: 'featuredImageIsNotValid',
   ROLE_IS_NOT_VALID: 'roleIsNotValid',

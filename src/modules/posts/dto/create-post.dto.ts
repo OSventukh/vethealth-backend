@@ -5,12 +5,15 @@ import {
   IsArray,
   IsNotEmpty,
   ValidateNested,
+  IsDateString,
+  Matches,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { PostStatusEntity } from '@/statuses/entities/post-status.entity';
 import { FileEntity } from '@/modules/files/entities/file.entity';
 import { CategoryEntity } from '@/modules/categories/entities/category.entity';
 import { Transform, Type } from 'class-transformer';
+import { ContributorEntity } from '@/modules/contributors/entities/contributor.entity';
 import { TopicEntity } from '@/modules/topics/entities/topic.entity';
 import { UserEntity } from '@/modules/users/entities/user.entity';
 import { IsExist } from '@/utils/validators/is-exist.validator';
@@ -18,6 +21,8 @@ import { ERROR_MESSAGE } from '@/utils/constants/errors';
 import { IsNotExist } from '@/utils/validators/is-not-exist.validator';
 import { stringToSlugTransform } from '@/utils/transformers/slug-transform';
 import { CreateMetadataDto } from '@/modules/metadata/dto/create-metadata.dto';
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class CreatePostDto {
   @ApiProperty()
@@ -89,4 +94,32 @@ export class CreatePostDto {
   @ValidateNested()
   @Type(() => CreateMetadataDto)
   metadata?: CreateMetadataDto;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @Type(() => ContributorEntity)
+  @Validate(IsExist, ['ContributorEntity', 'id'], {
+    message: ERROR_MESSAGE.CONTRIBUTOR_IS_NOT_VALID,
+  })
+  writtenBy?: ContributorEntity | null;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @Type(() => ContributorEntity)
+  @Validate(IsExist, ['ContributorEntity', 'id'], {
+    message: ERROR_MESSAGE.CONTRIBUTOR_IS_NOT_VALID,
+  })
+  reviewedBy?: ContributorEntity | null;
+
+  @ApiProperty({ required: false, example: '2026-12-25' })
+  @IsOptional()
+  @Matches(DATE_ONLY)
+  @IsDateString({ strict: true })
+  reviewedAt?: string | null;
+
+  @ApiProperty({ required: false, example: '2026-12-25' })
+  @IsOptional()
+  @Matches(DATE_ONLY)
+  @IsDateString({ strict: true })
+  contentUpdatedAt?: string | null;
 }
